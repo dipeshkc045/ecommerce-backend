@@ -1,0 +1,4 @@
+rootProject.name = 'inventory-service'
+
+include ':event-commons'
+project(':event-commons').projectDir = file('../event-commons')

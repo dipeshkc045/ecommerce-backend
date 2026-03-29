@@ -1,0 +1,55 @@
+server:
+  port: 3006
+
+spring:
+  application:
+    name: notification-service
+
+  cloud:
+    consul:
+      host: localhost
+      port: 3016
+      discovery:
+        enabled: true
+        prefer-ip-address: true
+        health-check-path: /actuator/health
+        health-check-interval: 10s
+
+  kafka:
+    bootstrap-servers: 127.0.0.1:3013
+    consumer:
+      group-id: notification-group
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.springframework.kafka.support.serializer.JsonDeserializer
+      properties:
+        spring.json.trusted.packages: "com.codesphere.event.common"
+      auto-offset-reset: earliest
+
+  mail:
+    host: localhost
+    port: 1025
+    username:
+    password:
+    properties:
+      mail:
+        smtp:
+          auth: false
+          starttls:
+            enable: false
+        connectiontimeout: 5000
+        timeout: 3000
+        writetimeout: 5000
+
+logging:
+  level:
+    org.springframework.kafka: DEBUG
+    com.codesphere.notification_service: INFO
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      show-details: always

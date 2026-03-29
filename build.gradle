@@ -1,0 +1,25 @@
+plugins {
+    id 'org.sonarqube' version '5.0.0.4638'
+}
+
+sonarqube {
+    properties {
+        // Provide these via environment variables in CI or locally.
+        property 'sonar.host.url', System.getenv('SONAR_HOST_URL') ?: 'http://localhost:9000'
+        property 'sonar.projectKey', System.getenv('SONAR_PROJECT_KEY') ?: rootProject.name
+        property 'sonar.projectName', System.getenv('SONAR_PROJECT_NAME') ?: rootProject.name
+
+        def sonarToken = System.getenv('SONAR_TOKEN')
+        if (sonarToken != null && !sonarToken.isBlank()) {
+            property 'sonar.token', sonarToken
+        }
+    }
+}
+
+// Avoid failing normal builds when env is not set; Sonar only runs when invoked.
+tasks.matching { it.name == 'sonarqube' }.configureEach {
+    onlyIf {
+        def token = System.getenv('SONAR_TOKEN')
+        token != null && !token.isBlank()
+    }
+}

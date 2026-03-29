@@ -1,0 +1,156 @@
+server:
+  port: 3000
+
+spring:
+  application:
+    name: api-gateway
+  
+  # Security - Keycloak JWT Validation
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          issuer-uri: http://localhost:3005/realms/ecommerce
+          jwk-set-uri: http://localhost:3005/realms/ecommerce/protocol/openid-connect/certs
+  
+  
+  cloud:
+    consul:
+      host: localhost
+      port: 3016
+      discovery:
+        enabled: true
+        prefer-ip-address: true
+        health-check-path: /actuator/health
+        health-check-interval: 10s
+  
+    gateway:
+      routes:
+        # User Service Routes
+        - id: user-service
+          uri: http://localhost:3002
+          predicates:
+            - Path=/user-service/**
+          filters:
+            - RewritePath=/user-service/(?<segment>.*), /$\{segment}
+
+        # Product Service Routes
+        - id: product-service
+          uri: http://localhost:3003
+          predicates:
+            - Path=/product-service/**
+          filters:
+            - RewritePath=/product-service/(?<segment>.*), /$\{segment}
+
+        # Order Service Routes
+        - id: order-service
+          uri: http://localhost:3001
+          predicates:
+            - Path=/order-service/**
+          filters:
+            - RewritePath=/order-service/(?<segment>.*), /$\{segment}
+
+        # Inventory Service Routes
+        - id: inventory-service
+          uri: http://localhost:3004
+          predicates:
+            - Path=/inventory-service/**
+          filters:
+            - RewritePath=/inventory-service/(?<segment>.*), /$\{segment}
+
+        # Notification Service Routes
+        - id: notification-service
+          uri: http://localhost:3006
+          predicates:
+            - Path=/notification-service/**
+          filters:
+            - RewritePath=/notification-service/(?<segment>.*), /$\{segment}
+
+      # Global CORS Configuration
+      globalcors:
+        add-to-simple-url-handler-mapping: true
+        cors-configurations:
+          '[/**]':
+            allowedOrigins:
+              - "http://localhost:4200"
+              - "http://127.0.0.1:4200"
+              - "http://localhost:4300"
+              - "http://127.0.0.1:4300"
+            allowedOriginPatterns:
+              - "http://localhost:*"
+              - "http://127.0.0.1:*"
+            allowedMethods:
+              - GET
+              - POST
+              - PUT
+              - DELETE
+              - OPTIONS
+            allowedHeaders: "*"
+            allowCredentials: true
+            exposedHeaders:
+              - Authorization
+            maxAge: 3600
+
+      # Default Filters
+      default-filters:
+        - DedupeResponseHeader=Access-Control-Allow-Credentials Access-Control-Allow-Origin
+
+# Swagger/OpenAPI Configuration for API Gateway
+springdoc:
+  swagger-ui:
+    path: /swagger-ui.html
+    enabled: true
+    urls:
+      - name: API Gateway
+        url: /v3/api-docs
+      - name: User Service
+        url: /user-service/v3/api-docs
+      - name: Product Catalog Service
+        url: /product-service/v3/api-docs
+      - name: Order Service
+        url: /order-service/v3/api-docs
+      - name: Inventory Service
+        url: /inventory-service/v3/api-docs
+      - name: Notification Service
+        url: /notification-service/v3/api-docs
+    urls-primary-name: API Gateway
+    display-request-duration: true
+    tags-sorter: alpha
+    operations-sorter: alpha
+    doc-expansion: none
+    try-it-out-enabled: true
+    request-interceptor: |
+      function(req) {
+        // Add any custom request interceptors if needed
+        return req;
+      }
+    response-interceptor: |
+      function(res) {
+        // Add any custom response interceptors if needed
+        return res;
+      }
+  api-docs:
+    enabled: true
+    path: /v3/api-docs
+    groups:
+      gateway:
+        paths-to-match: /gateway/**
+        packages-to-scan: com.codesphere.gateway
+
+# Logging
+logging:
+  level:
+    org.springframework.cloud.gateway: DEBUG
+    reactor.netty: INFO
+  pattern:
+    console: "%d{yyyy-MM-dd HH:mm:ss} - %msg%n"
+
+# Management Endpoints
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,gateway
+  endpoint:
+    health:
+      show-details: always

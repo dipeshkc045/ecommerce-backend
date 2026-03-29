@@ -1,0 +1,38 @@
+# Build artifacts
+build/
+.gradle/
+*.class
+*.jar
+*.war
+*.ear
+
+# IDE files
+.idea/
+.vscode/
+*.iml
+*.ipr
+*.iws
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Git
+.git/
+.gitignore
+
+# Documentation
+*.md
+HELP.md
+
+# Test files
+src/test/
+
+# Logs
+*.log
+logs/
+
+# Temporary files
+tmp/
+temp/
+

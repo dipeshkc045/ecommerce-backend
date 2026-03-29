@@ -1,0 +1,59 @@
+spring:
+  application:
+    name: user-service-test
+
+  datasource:
+    url: jdbc:h2:mem:testdb
+    username: sa
+    password: 
+    driver-class-name: org.h2.Driver
+
+  jpa:
+    hibernate:
+      ddl-auto: create-drop
+    show-sql: false
+    properties:
+      hibernate:
+        dialect: org.hibernate.dialect.H2Dialect
+        format_sql: false
+
+  flyway:
+    enabled: false
+
+  data:
+    redis:
+      host: localhost
+      port: 6379
+
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          issuer-uri: http://localhost:8080/realms/ecommerce
+          jwk-set-uri: http://localhost:8080/realms/ecommerce/protocol/openid-connect/certs
+
+keycloak:
+  auth-server-url: http://localhost:8080
+  resource: ecommerce-client
+  realm: ecommerce
+  admin-realm: master
+  client-secret: test-secret
+  admin-username: admin
+  admin-password: admin
+  prelogin-username: prelogin@system.local
+  prelogin-password: Prelogin@123!
+
+mybatis:
+  # Explicitly disable XML mapper locations - using annotation-based mappers only
+  mapper-locations: ""
+  configuration:
+    map-underscore-to-camel-case: true
+
+app:
+  base-url: http://localhost:8081
+  brevo:
+    # Use the same API key from main application.yaml for testing
+    api-key: ${BREVO_API_KEY:test-key}
+    sender-email: dipeshc045@gmail.com
+    sender-name: Codesphere
+

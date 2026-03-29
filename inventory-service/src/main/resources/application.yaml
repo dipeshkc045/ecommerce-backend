@@ -1,0 +1,111 @@
+
+spring:
+  # Spring Mail configuration - DISABLED since we're using Brevo API directly
+  # Uncomment if you need to use JavaMailSender for other purposes
+  # mail:
+  #   host: smtp-relay.brevo.com
+  #   port: 587
+  #   username: dipeshc045@gmail.com
+  #   password: ${BREVO_SMTP_KEY:changeme}
+  #   properties:
+  #     mail:
+  #       smtp:
+  #         auth: true
+  #         starttls:
+  #           enable: true
+
+  application:
+    name: inventory-service
+
+  datasource:
+    url: jdbc:postgresql://localhost:3010/inventory_service_db
+    username: postgres
+    password: postgres
+    driver-class-name: org.postgresql.Driver
+
+  jpa:
+    hibernate:
+      ddl-auto: none
+    show-sql: true
+    properties:
+      hibernate:
+        dialect: org.hibernate.dialect.PostgreSQLDialect
+        format_sql: true
+
+  flyway:
+    enabled: true
+    baseline-on-migrate: true
+    locations: classpath:db/migration
+    baseline-version: 0
+    validate-on-migrate: false
+    schemas: public
+    default-schema: public
+
+  data:
+    redis:
+      host: localhost
+      port: 6379
+
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          issuer-uri: http://localhost:3005/realms/ecommerce
+          jwk-set-uri: http://localhost:3005/realms/ecommerce/protocol/openid-connect/certs
+
+keycloak:
+  auth-server-url: http://localhost:3005
+  resource: ecommerce-client
+  realm: ecommerce
+  admin-realm: master
+  client-secret: ${KEYCLOAK_CLIENT_SECRET:changeme}
+  admin-username: admin
+  admin-password: admin
+  prelogin-username: prelogin@system.local
+  prelogin-password: Prelogin@123!
+
+  paths:
+    token: /realms/%s/protocol/openid-connect/token
+    introspect: /realms/%s/protocol/openid-connect/token/introspect
+    users: /admin/realms/%s/users
+    users-search: /admin/realms/%s/users
+
+
+server:
+  port: 3001
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      show-details: always
+      # Disable mail health check since we're using Brevo API directly, not Spring Mail
+      mail:
+        enabled: false
+
+springdoc:
+  swagger-ui:
+    path: /swagger-ui.html
+    tags-sorter: alpha
+    operations-sorter: alpha
+  api-docs:
+    path: /v3/api-docs
+  show-actuator: true
+
+app:
+  base-url: http://localhost:8081
+  brevo:
+    # Brevo API Key - Get from https://app.brevo.com/settings/keys/api
+    # Format: xkeysib-xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx-xxxxxxxx
+    api-key: ${BREVO_API_KEY:changeme}
+    sender-email: dipeshc045@gmail.com
+    sender-name: Codesphere
+
+mybatis:
+  # Explicitly disable XML mapper locations - using annotation-based mappers only
+  mapper-locations: ""
+  configuration:
+    map-underscore-to-camel-case: true

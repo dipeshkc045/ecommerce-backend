@@ -1,0 +1,31 @@
+# --- Java / Gradle ---
+build/
+bin/
+.gradle/
+*.class
+*.jar
+*.war
+*.ear
+
+# --- IDE ---
+.idea/
+*.iml
+*.ipr
+*.iws
+.vscode/
+.project
+.classpath
+.settings/
+
+# --- OS ---
+.DS_Store
+Thumbs.db
+
+# --- Node / Angular (frontend moved to separate repo) ---
+# frontend/node_modules/
+# frontend/.angular/
+# frontend/dist/
+
+# --- Environment / Secrets ---
+.env
+*.env.local
