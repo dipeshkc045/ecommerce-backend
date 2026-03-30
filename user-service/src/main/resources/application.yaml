@@ -76,7 +76,7 @@ keycloak:
 
 
 server:
-  port: 3002
+  port: 6001
 
 management:
   endpoints:
@@ -101,6 +101,10 @@ springdoc:
 
 app:
   base-url: http://localhost:8081
+  oauth:
+    google:
+      client-id: 355108154917-v573cvso0a3dobkug5i1kqc37711j3ak.apps.googleusercontent.com
+    hmac-secret: ${OAUTH_HMAC_SECRET:changeme}
   brevo:
     # Brevo API Key - Get from https://app.brevo.com/settings/keys/api
     # Format: xkeysib-xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx-xxxxxxxx

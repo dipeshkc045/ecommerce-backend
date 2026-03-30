@@ -1,4 +1,4 @@
-package com.codesphere.product_catalog;
+package com.codesphere.product;
 
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;

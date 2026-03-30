@@ -83,7 +83,9 @@ public class KeycloakIdentityProviderService implements IdentityProviderService 
     }
 
     private boolean hasClientSecret() {
-        return clientSecret != null && !clientSecret.isBlank();
+        return clientSecret != null
+                && !clientSecret.isBlank()
+                && !"changeme".equalsIgnoreCase(clientSecret.trim());
     }
 
     /**
@@ -223,7 +225,14 @@ public class KeycloakIdentityProviderService implements IdentityProviderService 
     }
 
     private void assignRoleToUser(String adminToken, String userId, String roleName) {
-        KeycloakRoleRepresentation roleRepresentation = fetchRealmRole(adminToken, roleName);
+        KeycloakRoleRepresentation roleRepresentation;
+        try {
+            roleRepresentation = fetchRealmRole(adminToken, roleName);
+        } catch (KeycloakClientException e) {
+            log.warn("Skipping Keycloak role assignment for {} because role {} was not found", userId, roleName);
+            return;
+        }
+
         try {
             client()
                     .post()

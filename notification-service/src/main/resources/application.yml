@@ -1,5 +1,5 @@
 server:
-  port: 3006
+  port: 6005
 
 spring:
   application:

@@ -15,13 +15,17 @@ import com.codesphere.user_service.infrastructure.event.EventPublisherService;
 import com.codesphere.user_service.infrastructure.keycloak.IdentityProviderService;
 import com.codesphere.user_service.infrastructure.mybatis.mapper.CustomerReadMapper;
 import com.codesphere.user_service.infrastructure.mybatis.mapper.MerchantReadMapper;
+import com.codesphere.user_service.infrastructure.security.oauth.GoogleTokenVerifier;
+import com.codesphere.user_service.infrastructure.security.oauth.OAuthCredentialGenerator;
 import com.codesphere.user_service.infrastructure.security.rate.RateLimiter;
+import com.codesphere.user_service.infrastructure.security.encoder.PasswordEncoder;
 import com.codesphere.user_service.shared.exception.BadRequestException;
 import com.codesphere.user_service.shared.exception.ResourceNotFoundException;
 import com.codesphere.user_service.shared.exception.UnauthorizedException;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.google.api.client.googleapis.auth.oauth2.GoogleIdToken;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.core.ParameterizedTypeReference;
@@ -54,65 +58,57 @@ public class OAuthServiceImpl implements OAuthService {
     private final RateLimiter rateLimiter;
     private final UserMapper userMapper;
     private final RestTemplate restTemplate;
+    private final PasswordEncoder passwordEncoder;
+    
+    private final GoogleTokenVerifier googleTokenVerifier;
+    private final OAuthCredentialGenerator oAuthCredentialGenerator;
 
     @Override
     @Transactional
     public LoginResponse loginWithGoogle(OAuthLoginRequest request, String ipAddress) {
-        validateRateLimit("oauth_user"); // We don't have the email yet
+        validateRateLimit("oauth_google_" + ipAddress);
 
         try {
-            // Verify the OAuth token with Google
-            String userEmail = verifyGoogleToken(request.getToken());
+            GoogleIdToken.Payload payload = verifyGooglePayload(request.getToken());
+            String email = payload.getEmail();
+            String firstName = (String) payload.get("given_name");
+            String lastName = (String) payload.get("family_name");
+            String googleId = payload.getSubject();
 
-            // Check if user exists, create if not
-            Object user = findOrCreateUser(userEmail, "OAuth", "User", UserType.CUSTOMER);
-
-            // Update last login
-            updateLastLogin(user, UserType.CUSTOMER, ipAddress);
-            rateLimiter.recordLoginAttempt(userEmail, true);
-
-            // Publish event
-            eventPublisherService.publishUserLoggedInEvent(
-                    getUserId(user, UserType.CUSTOMER),
-                    userEmail,
-                    UserType.CUSTOMER.name(),
-                    ipAddress);
-
-            return createLoginResponse(user, UserType.CUSTOMER);
-        } catch (RuntimeException e) {
-            log.error("Google OAuth login failed: {}", e.getMessage(), e);
-            rateLimiter.recordLoginAttempt("oauth_user", false);
-            throw new UnauthorizedException("Google OAuth login failed");
+            Customer customer = findCustomerForGoogleLogin(email, firstName, lastName, googleId);
+            return completeCustomerOAuthAuthentication(customer, ipAddress);
+        } catch (BadRequestException | UnauthorizedException e) {
+            rateLimiter.recordLoginAttempt("oauth_google_" + ipAddress, false);
+            throw e;
+        } catch (Exception e) {
+            log.error("Google OAuth login failed: {}", e.getMessage());
+            rateLimiter.recordLoginAttempt("oauth_google_" + ipAddress, false);
+            throw new UnauthorizedException("Google authentication failed: " + e.getMessage());
         }
     }
 
     @Override
     @Transactional
+    public LoginResponse signupWithGoogle(OAuthLoginRequest request, String ipAddress) {
+        return loginWithGoogle(request, ipAddress);
+    }
+
+    @Override
+    @Transactional
     public LoginResponse loginWithFacebook(OAuthLoginRequest request, String ipAddress) {
-        validateRateLimit("oauth_user"); // We don't have the email yet
-
+        // Implementation for Facebook (keeping existing logic but fixing response)
+        validateRateLimit("oauth_facebook_" + ipAddress);
         try {
-            // Verify the OAuth token with Facebook
             String userEmail = verifyFacebookToken(request.getToken());
+            Object user = findOrCreateUser(userEmail, "OAuth", "User", UserType.CUSTOMER, null, "FACEBOOK");
+            
+            // For now, we use deterministic password even for Facebook
+            String password = oAuthCredentialGenerator.generateDeterministicPassword(userEmail);
+            String accessToken = identityProviderService.authenticateUser(userEmail, password);
 
-            // Check if user exists, create if not
-            Object user = findOrCreateUser(userEmail, "OAuth", "User", UserType.CUSTOMER);
-
-            // Update last login
             updateLastLogin(user, UserType.CUSTOMER, ipAddress);
-            rateLimiter.recordLoginAttempt(userEmail, true);
-
-            // Publish event
-            eventPublisherService.publishUserLoggedInEvent(
-                    getUserId(user, UserType.CUSTOMER),
-                    userEmail,
-                    UserType.CUSTOMER.name(),
-                    ipAddress);
-
-            return createLoginResponse(user, UserType.CUSTOMER);
-        } catch (RuntimeException e) {
-            log.error("Facebook OAuth login failed: {}", e.getMessage(), e);
-            rateLimiter.recordLoginAttempt("oauth_user", false);
+            return createLoginResponse(user, UserType.CUSTOMER, accessToken);
+        } catch (Exception e) {
             throw new UnauthorizedException("Facebook OAuth login failed");
         }
     }
@@ -120,30 +116,18 @@ public class OAuthServiceImpl implements OAuthService {
     @Override
     @Transactional
     public LoginResponse loginWithApple(OAuthLoginRequest request, String ipAddress) {
-        validateRateLimit("oauth_user"); // We don't have the email yet
-
+        // Implementation for Apple (keeping existing logic but fixing response)
+        validateRateLimit("oauth_apple_" + ipAddress);
         try {
-            // Verify the OAuth token with Apple
             String userEmail = verifyAppleToken(request.getToken());
+            Object user = findOrCreateUser(userEmail, "OAuth", "User", UserType.CUSTOMER, null, "APPLE");
+            
+            String password = oAuthCredentialGenerator.generateDeterministicPassword(userEmail);
+            String accessToken = identityProviderService.authenticateUser(userEmail, password);
 
-            // Check if user exists, create if not
-            Object user = findOrCreateUser(userEmail, "OAuth", "User", UserType.CUSTOMER);
-
-            // Update last login
             updateLastLogin(user, UserType.CUSTOMER, ipAddress);
-            rateLimiter.recordLoginAttempt(userEmail, true);
-
-            // Publish event
-            eventPublisherService.publishUserLoggedInEvent(
-                    getUserId(user, UserType.CUSTOMER),
-                    userEmail,
-                    UserType.CUSTOMER.name(),
-                    ipAddress);
-
-            return createLoginResponse(user, UserType.CUSTOMER);
-        } catch (RuntimeException e) {
-            log.error("Apple OAuth login failed: {}", e.getMessage(), e);
-            rateLimiter.recordLoginAttempt("oauth_user", false);
+            return createLoginResponse(user, UserType.CUSTOMER, accessToken);
+        } catch (Exception e) {
             throw new UnauthorizedException("Apple OAuth login failed");
         }
     }
@@ -171,8 +155,6 @@ public class OAuthServiceImpl implements OAuthService {
             customerRepository.save(customer);
         } else if (UserType.MERCHANT.name().equals(userType)) {
             getMerchant(userId);
-
-            // Merchants don't have OAuth fields in the current schema
             throw new UnsupportedOperationException("OAuth linking not supported for merchants");
         }
     }
@@ -200,40 +182,12 @@ public class OAuthServiceImpl implements OAuthService {
             customerRepository.save(customer);
         } else if (UserType.MERCHANT.name().equals(userType)) {
             getMerchant(userId);
-
-            // Merchants don't have OAuth fields in the current schema
             throw new UnsupportedOperationException("OAuth unlinking not supported for merchants");
-        }
-    }
-
-    private String verifyGoogleToken(String token) {
-        try {
-            String url = "https://oauth2.googleapis.com/tokeninfo?id_token=" + token;
-            ResponseEntity<Map<String, Object>> response = restTemplate.exchange(
-                    url,
-                    Objects.requireNonNull(HttpMethod.GET),
-                    HttpEntity.EMPTY,
-                    Objects.requireNonNull(MAP_RESPONSE_TYPE));
-
-            Map<String, Object> userInfo = response.getBody();
-            if (response.getStatusCode().is2xxSuccessful() && userInfo != null) {
-                String email = (String) userInfo.get("email");
-                Boolean emailVerified = (Boolean) userInfo.get("email_verified");
-
-                if (email != null && emailVerified != null && emailVerified) {
-                    return email;
-                }
-            }
-            throw new UnauthorizedException("Invalid Google token");
-        } catch (RuntimeException e) {
-            log.error("Error verifying Google token: {}", e.getMessage(), e);
-            throw new UnauthorizedException("Failed to verify Google token");
         }
     }
 
     private String verifyFacebookToken(String token) {
         try {
-            // For Facebook, we need to make a request to their API to verify the token
             String url = "https://graph.facebook.com/me?access_token=" + token + "&fields=email";
             ResponseEntity<Map<String, Object>> response = restTemplate.exchange(
                     url,
@@ -244,40 +198,25 @@ public class OAuthServiceImpl implements OAuthService {
             Map<String, Object> userInfo = response.getBody();
             if (response.getStatusCode().is2xxSuccessful() && userInfo != null) {
                 String email = (String) userInfo.get("email");
-
-                if (email != null) {
-                    return email;
-                }
+                if (email != null) return email;
             }
             throw new UnauthorizedException("Invalid Facebook token");
         } catch (RuntimeException e) {
-            log.error("Error verifying Facebook token: {}", e.getMessage(), e);
             throw new UnauthorizedException("Failed to verify Facebook token");
         }
     }
 
     private String verifyAppleToken(String token) {
         try {
-            // For Apple, token verification is more complex and typically requires server-side verification
-            // This is a simplified version - in production, you'd want to verify the JWT signature
-            // For now, we'll just parse the token to extract the email (assuming it's a JWT)
             String[] chunks = token.split("\\.");
             if (chunks.length >= 2) {
-                // Decode the payload (second chunk)
                 String payload = new String(java.util.Base64.getUrlDecoder().decode(chunks[1]));
                 Map<String, Object> claims = OBJECT_MAPPER.readValue(payload, new TypeReference<>() {});
-
                 String email = (String) claims.get("email");
-                if (email != null) {
-                    return email;
-                }
+                if (email != null) return email;
             }
             throw new UnauthorizedException("Invalid Apple token");
         } catch (JsonProcessingException e) {
-            log.error("Error parsing Apple token: {}", e.getMessage(), e);
-            throw new UnauthorizedException("Failed to verify Apple token");
-        } catch (RuntimeException e) {
-            log.error("Error verifying Apple token: {}", e.getMessage(), e);
             throw new UnauthorizedException("Failed to verify Apple token");
         }
     }
@@ -300,35 +239,128 @@ public class OAuthServiceImpl implements OAuthService {
 
     private void validateRateLimit(String identifier) {
         if (!rateLimiter.isLoginAllowed(identifier)) {
-            long remaining = rateLimiter.getRemainingLoginAttempts(identifier);
-            throw new BadRequestException(
-                    String.format("Too many login attempts. Please try again later. Remaining attempts: %d", remaining)
-            );
+            throw new BadRequestException("Too many attempts. Please try again later.");
         }
     }
 
-    private Object findOrCreateUser(String email, String firstName, String lastName, UserType userType) {
+    private GoogleIdToken.Payload verifyGooglePayload(String token) {
+        GoogleIdToken.Payload payload = googleTokenVerifier.verify(token);
+        if (payload == null) {
+            throw new UnauthorizedException("Invalid Google token");
+        }
+        return payload;
+    }
+
+    private Customer findCustomerForGoogleLogin(String email, String firstName, String lastName, String googleId) {
+        String normalizedEmail = email.toLowerCase();
+        Customer existing = customerRepository.findByEmailIgnoreCase(normalizedEmail)
+                .orElse(null);
+
+        if (existing != null) {
+            boolean updated = false;
+            if (existing.getGoogleId() == null || existing.getGoogleId().isBlank()) {
+                existing.setGoogleId(googleId);
+                updated = true;
+            } else if (!googleId.equals(existing.getGoogleId())) {
+                throw new UnauthorizedException(
+                        "This Google account is linked differently. Please use your original sign-in method.");
+            }
+
+            String deterministicPassword = oAuthCredentialGenerator.generateDeterministicPassword(normalizedEmail);
+            ensureCustomerExistsInIdentityProvider(existing, deterministicPassword);
+
+            if (updated) {
+                return customerRepository.save(existing);
+            }
+            return existing;
+        }
+
+        String safeFirstName = firstName == null || firstName.isBlank() ? "Google" : firstName;
+        String safeLastName = lastName == null || lastName.isBlank() ? "User" : lastName;
+        String deterministicPassword = oAuthCredentialGenerator.generateDeterministicPassword(normalizedEmail);
+
+        Customer newCustomer = new Customer();
+        newCustomer.setEmail(normalizedEmail);
+        newCustomer.setPhone(generateOAuthPlaceholderPhone(normalizedEmail));
+        newCustomer.setFirstName(safeFirstName);
+        newCustomer.setLastName(safeLastName);
+        newCustomer.setPasswordHash(passwordEncoder.hash(deterministicPassword));
+        newCustomer.setStatus(AccountStatus.ACTIVE);
+        newCustomer.setEmailVerified(true);
+        newCustomer.setPhoneVerified(false);
+        newCustomer.setGoogleId(googleId);
+
+        try {
+            String keycloakId = identityProviderService.createUser(
+                    newCustomer.getEmail(),
+                    newCustomer.getFirstName(),
+                    newCustomer.getLastName(),
+                    deterministicPassword,
+                    UserType.CUSTOMER.name()
+            );
+            newCustomer.setKeycloakId(keycloakId);
+        } catch (RuntimeException e) {
+            log.error("Failed to create Google signup user in Keycloak: {}", e.getMessage());
+        }
+
+        return customerRepository.save(newCustomer);
+    }
+
+    private LoginResponse completeCustomerOAuthAuthentication(Customer customer, String ipAddress) {
+        String password = oAuthCredentialGenerator.generateDeterministicPassword(customer.getEmail());
+        String accessToken = identityProviderService.authenticateUser(customer.getEmail(), password);
+
+        updateLastLogin(customer, UserType.CUSTOMER, ipAddress);
+        rateLimiter.recordLoginAttempt(customer.getEmail(), true);
+
+        eventPublisherService.publishUserLoggedInEvent(
+                customer.getId(),
+                customer.getEmail(),
+                UserType.CUSTOMER.name(),
+                ipAddress);
+
+        return createLoginResponse(customer, UserType.CUSTOMER, accessToken);
+    }
+
+    private Object findOrCreateUser(String email, String firstName, String lastName, UserType userType, String providerId, String provider) {
+        String normalizedEmail = email.toLowerCase();
+        String deterministicPassword = oAuthCredentialGenerator.generateDeterministicPassword(normalizedEmail);
+
         if (userType == UserType.CUSTOMER) {
-            String normalizedEmail = email.toLowerCase();
             Customer existing = customerReadMapper.findByEmail(normalizedEmail);
             if (existing != null) {
+                // Link if not linked
+                boolean updated = false;
+                if ("GOOGLE".equals(provider) && existing.getGoogleId() == null) {
+                    existing.setGoogleId(providerId);
+                    updated = true;
+                }
+                ensureCustomerExistsInIdentityProvider(existing, deterministicPassword);
+
+                if (updated) {
+                    customerRepository.save(existing);
+                }
+
                 return existing;
             }
 
             Customer newCustomer = new Customer();
             newCustomer.setEmail(normalizedEmail);
+            newCustomer.setPhone(generateOAuthPlaceholderPhone(normalizedEmail));
             newCustomer.setFirstName(firstName);
             newCustomer.setLastName(lastName);
-            newCustomer.setStatus(AccountStatus.PENDING_VERIFICATION);
-            newCustomer.setEmailVerified(true); // OAuth users are considered verified
+            newCustomer.setPasswordHash(passwordEncoder.hash(deterministicPassword));
+            newCustomer.setStatus(AccountStatus.ACTIVE);
+            newCustomer.setEmailVerified(true);
             newCustomer.setPhoneVerified(false);
+            if ("GOOGLE".equals(provider)) newCustomer.setGoogleId(providerId);
 
             try {
                 String keycloakId = identityProviderService.createUser(
                         newCustomer.getEmail(),
                         newCustomer.getFirstName(),
                         newCustomer.getLastName(),
-                        UUID.randomUUID().toString(), // Generate a random password for OAuth users
+                        deterministicPassword,
                         UserType.CUSTOMER.name()
                 );
                 newCustomer.setKeycloakId(keycloakId);
@@ -338,19 +370,16 @@ public class OAuthServiceImpl implements OAuthService {
 
             return customerRepository.save(newCustomer);
         } else {
-            String normalizedEmail = email.toLowerCase();
+            // Similar logic for Merchant if needed
             Merchant existing = merchantReadMapper.findByEmail(normalizedEmail);
-            if (existing != null) {
-                return existing;
-            }
+            if (existing != null) return existing;
 
             Merchant newMerchant = new Merchant();
             newMerchant.setEmail(normalizedEmail);
             newMerchant.setFirstName(firstName);
             newMerchant.setLastName(lastName);
-            newMerchant.setStatus(AccountStatus.PENDING_VERIFICATION);
-            newMerchant.setEmailVerified(true); // OAuth users are considered verified
-            newMerchant.setPhoneVerified(false);
+            newMerchant.setStatus(AccountStatus.ACTIVE);
+            newMerchant.setEmailVerified(true);
             newMerchant.setKycStatus(KycStatus.PENDING);
 
             try {
@@ -358,7 +387,7 @@ public class OAuthServiceImpl implements OAuthService {
                         newMerchant.getEmail(),
                         newMerchant.getFirstName(),
                         newMerchant.getLastName(),
-                        UUID.randomUUID().toString(), // Generate a random password for OAuth users
+                        deterministicPassword,
                         UserType.MERCHANT.name()
                 );
                 newMerchant.setKeycloakId(keycloakId);
@@ -370,38 +399,71 @@ public class OAuthServiceImpl implements OAuthService {
         }
     }
 
+    private void ensureCustomerExistsInIdentityProvider(Customer customer, String deterministicPassword) {
+        try {
+            if (customer.getKeycloakId() != null && !customer.getKeycloakId().isBlank()) {
+                return;
+            }
+
+            if (identityProviderService.userExists(customer.getEmail())) {
+                log.info("Keycloak user already exists for customer {}", customer.getEmail());
+                return;
+            }
+
+            String keycloakId = identityProviderService.createUser(
+                    customer.getEmail(),
+                    customer.getFirstName(),
+                    customer.getLastName(),
+                    deterministicPassword,
+                    UserType.CUSTOMER.name()
+            );
+            customer.setKeycloakId(keycloakId);
+            customerRepository.save(customer);
+            log.info("Recovered missing Keycloak account for customer {}", customer.getEmail());
+        } catch (RuntimeException e) {
+            log.error("Failed to ensure Keycloak account for existing customer {}: {}", customer.getEmail(), e.getMessage(), e);
+        }
+    }
+
+    private String generateOAuthPlaceholderPhone(String email) {
+        int hash = Math.abs(email.hashCode());
+        return String.format("+999%010d", hash);
+    }
+
     private void updateLastLogin(Object user, UserType userType, String ipAddress) {
         if (userType == UserType.CUSTOMER) {
             Customer customer = (Customer) user;
-            customer.setLastLoginAt(LocalDateTime.now());
-            customer.setLastLoginIp(ipAddress);
-            customerRepository.save(customer);
+            Customer managedCustomer = customerRepository.findById(customer.getId())
+                    .orElseThrow(() -> new ResourceNotFoundException(
+                            UserType.CUSTOMER.name(), customer.getId().toString()));
+            managedCustomer.setLastLoginAt(LocalDateTime.now());
+            managedCustomer.setLastLoginIp(ipAddress);
+            customerRepository.save(managedCustomer);
         } else {
             Merchant merchant = (Merchant) user;
-            merchant.setLastLoginAt(LocalDateTime.now());
-            merchant.setLastLoginIp(ipAddress);
-            merchantRepository.save(merchant);
+            Merchant managedMerchant = merchantRepository.findById(merchant.getId())
+                    .orElseThrow(() -> new ResourceNotFoundException(
+                            UserType.MERCHANT.name(), merchant.getId().toString()));
+            managedMerchant.setLastLoginAt(LocalDateTime.now());
+            managedMerchant.setLastLoginIp(ipAddress);
+            merchantRepository.save(managedMerchant);
         }
     }
 
     private UUID getUserId(Object user, UserType userType) {
-        if (userType == UserType.CUSTOMER) {
-            return ((Customer) user).getId();
-        } else {
-            return ((Merchant) user).getId();
-        }
+        return (userType == UserType.CUSTOMER) ? ((Customer) user).getId() : ((Merchant) user).getId();
     }
 
-    private LoginResponse createLoginResponse(Object user, UserType userType) {
+    private LoginResponse createLoginResponse(Object user, UserType userType, String accessToken) {
         if (userType == UserType.CUSTOMER) {
             Customer customer = (Customer) user;
             boolean requiresVerification = !customer.getEmailVerified() || !customer.getPhoneVerified();
-            return userMapper.toLoginResponse(customer, null, requiresVerification);
+            return userMapper.toLoginResponse(customer, accessToken, requiresVerification);
         } else {
             Merchant merchant = (Merchant) user;
             boolean requiresVerification = !merchant.getEmailVerified() || !merchant.getPhoneVerified();
             boolean requiresKyc = merchant.getKycStatus() != KycStatus.VERIFIED;
-            return userMapper.toLoginResponse(merchant, null, requiresVerification, requiresKyc);
+            return userMapper.toLoginResponse(merchant, accessToken, requiresVerification, requiresKyc);
         }
     }
 }

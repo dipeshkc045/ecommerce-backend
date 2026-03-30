@@ -46,6 +46,16 @@ public class OAuthController {
         return ResponseEntity.ok(GlobalApiResponse.success(MessageKeys.OAUTH_GOOGLE_LOGIN_SUCCESS, response));
     }
 
+    @PostMapping("/google/signup")
+    @Operation(summary = "Sign up with Google", description = "Registers a new user using Google OAuth")
+    public ResponseEntity<GlobalApiResponse<LoginResponse>> signupWithGoogle(
+            @Valid @RequestBody OAuthLoginRequest request,
+            HttpServletRequest httpRequest) {
+        String ipAddress = ipAddressExtractor.extract(httpRequest);
+        LoginResponse response = oAuthService.signupWithGoogle(request, ipAddress);
+        return ResponseEntity.ok(GlobalApiResponse.success(MessageKeys.OAUTH_GOOGLE_LOGIN_SUCCESS, response));
+    }
+
     @PostMapping("/facebook/login")
     @Operation(summary = "Login with Facebook", description = "Authenticates user using Facebook OAuth")
     @io.swagger.v3.oas.annotations.responses.ApiResponses(value = {

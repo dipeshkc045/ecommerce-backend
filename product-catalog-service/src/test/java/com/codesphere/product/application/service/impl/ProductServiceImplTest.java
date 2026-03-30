@@ -1,15 +1,14 @@
-package com.codesphere.product.service.impl;
+package com.codesphere.product.application.service.impl;
 
 import com.codesphere.product.application.dto.request.CreateProductRequest;
 import com.codesphere.product.application.dto.response.ProductResponse;
-import com.codesphere.product.infrastructure.event.producer.ProductEventProducer;
 import com.codesphere.product.application.mapper.ProductMapper;
+import com.codesphere.product.application.service.IInventoryService;
 import com.codesphere.product.domain.product.Product;
 import com.codesphere.product.domain.product.ProductStatus;
+import com.codesphere.product.infrastructure.event.producer.ProductEventProducer;
 import com.codesphere.product.infrastructure.persistence.repository.CategoryRepository;
 import com.codesphere.product.infrastructure.persistence.repository.ProductRepository;
-import com.codesphere.product.application.service.IInventoryService;
-import com.codesphere.product.application.service.impl.ProductServiceImpl;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -20,9 +19,12 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import java.math.BigDecimal;
 import java.util.Optional;
 
-import static org.junit.jupiter.api.Assertions.*;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.*;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
 class ProductServiceImplTest {
@@ -75,7 +77,7 @@ class ProductServiceImplTest {
     }
 
     @Test
-    void createProduct_ShouldSaveProductAndInitializeInventory() {
+    void createProductShouldSaveProductAndInitializeInventory() {
         when(productRepository.findBySku(anyString())).thenReturn(Optional.empty());
         when(productRepository.save(any(Product.class))).thenReturn(product);
         when(mapper.toProductResponse(any(Product.class))).thenReturn(productResponse);

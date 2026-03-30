@@ -12,6 +12,7 @@ bin/
 *.iml
 *.ipr
 *.iws
+.factorypath
 .vscode/
 .project
 .classpath
@@ -29,3 +30,7 @@ Thumbs.db
 # --- Environment / Secrets ---
 .env
 *.env.local
+
+# --- Local tooling / logs ---
+.java-version
+*.log

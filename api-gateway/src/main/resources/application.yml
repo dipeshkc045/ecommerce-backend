@@ -1,5 +1,5 @@
 server:
-  port: 3000
+  port: 6000
 
 spring:
   application:
@@ -28,7 +28,7 @@ spring:
       routes:
         # User Service Routes
         - id: user-service
-          uri: http://localhost:3002
+          uri: http://localhost:6001
           predicates:
             - Path=/user-service/**
           filters:
@@ -36,7 +36,7 @@ spring:
 
         # Product Service Routes
         - id: product-service
-          uri: http://localhost:3003
+          uri: http://localhost:6003
           predicates:
             - Path=/product-service/**
           filters:
@@ -44,7 +44,7 @@ spring:
 
         # Order Service Routes
         - id: order-service
-          uri: http://localhost:3001
+          uri: http://localhost:6002
           predicates:
             - Path=/order-service/**
           filters:
@@ -52,7 +52,7 @@ spring:
 
         # Inventory Service Routes
         - id: inventory-service
-          uri: http://localhost:3004
+          uri: http://localhost:6004
           predicates:
             - Path=/inventory-service/**
           filters:
@@ -60,7 +60,7 @@ spring:
 
         # Notification Service Routes
         - id: notification-service
-          uri: http://localhost:3006
+          uri: http://localhost:6005
           predicates:
             - Path=/notification-service/**
           filters:
